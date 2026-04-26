@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>이러닝 운영 관리사 무한 모의고사</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  
+  <style>
+    body { font-family: 'Pretendard', sans-serif; background-color: #f8fafc; }
+    
+    @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    
+    .animate-fade-in { animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .animate-slide-up { animation: slideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    
+    /* 팁: 스피너 애니메이션 (Tailwind의 animate-spin과 유사) */
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .spin { animation: spin 1s linear infinite; }
+    
+    /* 화면 전환용 숨김 클래스 */
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center font-sans overflow-x-hidden py-10">
+
+  <div id="app-container" class="w-full">
+    
+    <!-- 1. 시작 화면 -->
+    <div id="start-screen" class="flex flex-col items-center justify-center text-center p-8 animate-fade-in w-full max-w-2xl mx-auto">
+      <div class="bg-indigo-100 p-5 rounded-3xl mb-6 shadow-inner">
+        <i data-lucide="database" class="w-16 h-16 text-indigo-600"></i>
+      </div>
+      <h1 class="text-3xl md:text-4xl font-extrabold text-gray-800 mb-4 tracking-tight">이러닝 운영 관리사</h1>
+      <h2 class="text-xl font-bold text-indigo-600 mb-2">고난이도 무한 모의고사 (2026년 기준)</h2>
+      
+      <div class="bg-white px-6 py-4 rounded-2xl shadow-sm border border-gray-100 mb-8 inline-block">
+        <p class="text-gray-600 font-medium">현재 문제 은행 보유량 : <span id="bank-count" class="text-2xl font-bold text-indigo-600 mx-1">23</span>제</p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-4 w-full justify-center">
+        <button onclick="app.startQuiz()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 px-8 rounded-2xl shadow-lg transition-transform hover:scale-105 flex items-center justify-center gap-2 text-lg">
+          <i data-lucide="shuffle" class="w-5 h-5"></i> 무작위 20제 풀기
+        </button>
+        
+        <button id="btn-generate-start" onclick="app.generateQuestions()" class="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-4 px-6 rounded-2xl shadow-lg transition-transform hover:scale-105 flex items-center justify-center gap-2 text-lg disabled:opacity-70 disabled:scale-100">
+          <i data-lucide="sparkles" class="w-5 h-5 generate-icon"></i>
+          <i data-lucide="loader-2" class="w-5 h-5 spin hidden generate-spinner"></i>
+          <span class="generate-text">AI로 새 문제 추가</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. 퀴즈 진행 화면 -->
+    <div id="quiz-screen" class="hidden w-full max-w-2xl mx-auto p-4 md:p-8 animate-fade-in">
+      <!-- 진행 상태 바 -->
+      <div class="mb-6">
+        <div class="flex justify-between text-sm font-bold text-gray-500 mb-2">
+          <span id="quiz-progress-text">문제 1 / 20</span>
+          <span class="text-indigo-600" id="quiz-score-text">현재 점수: 0점</span>
+        </div>
+        <div class="w-full bg-gray-200 rounded-full h-3">
+          <div id="quiz-progress-bar" class="bg-indigo-600 h-3 rounded-full transition-all duration-500 ease-out" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 문제 카드 -->
+      <div class="bg-white rounded-3xl shadow-xl p-6 md:p-8 mb-6 border border-gray-100">
+        <span id="q-category" class="inline-block px-4 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-black rounded-full mb-5">카테고리</span>
+        <h2 id="q-text" class="text-xl md:text-2xl font-bold text-gray-800 mb-8 leading-relaxed">문제 텍스트</h2>
+
+        <!-- 보기 목록 -->
+        <div id="options-container" class="space-y-3">
+          <!-- JS로 동적 생성됨 -->
+        </div>
+      </div>
+
+      <!-- 해설 및 다음 버튼 영역 (초기 숨김) -->
+      <div id="explanation-section" class="hidden animate-slide-up">
+        <div class="bg-indigo-50 border border-indigo-100 rounded-3xl p-6 md:p-8 mb-6 relative overflow-hidden">
+          <div class="absolute top-0 left-0 w-2 h-full bg-indigo-400"></div>
+          <div class="flex justify-between items-center mb-3">
+            <h3 class="font-bold text-indigo-900 flex items-center gap-2 text-lg">
+              <i data-lucide="book-open" class="w-5 h-5 text-indigo-600"></i> 핵심 해설
+            </h3>
+            <button id="btn-play-audio" onclick="app.playAudioExplanation()" class="flex items-center gap-1.5 text-sm font-semibold text-indigo-600 bg-white px-3 py-1.5 rounded-full border border-indigo-200 hover:bg-indigo-100 transition-colors">
+              <i data-lucide="volume-2" class="w-4 h-4 audio-icon"></i>
+              <i data-lucide="loader-2" class="w-4 h-4 spin hidden audio-spinner"></i>
+              <span id="audio-text">AI 음성 듣기</span>
+            </button>
+          </div>
+          <p id="q-explanation" class="text-indigo-800 md:text-lg leading-relaxed font-medium mb-4">해설 텍스트</p>
+          
+          <!-- AI 심층 해설 영역 (오답 시 표시) -->
+          <div id="ai-feedback-section" class="hidden mt-4 pt-4 border-t border-indigo-200">
+            <button id="btn-get-feedback" onclick="app.getCustomAiFeedback()" class="w-full flex items-center justify-center gap-2 bg-white text-indigo-700 font-bold py-3 px-4 rounded-xl border border-indigo-300 hover:bg-indigo-50 transition-colors disabled:opacity-70">
+              <i data-lucide="lightbulb" class="w-5 h-5 text-yellow-500 feedback-icon"></i>
+              <i data-lucide="loader-2" class="w-5 h-5 spin hidden text-indigo-500 feedback-spinner"></i>
+              <span class="feedback-text">✨ 내가 고른 오답, 왜 틀렸을까? (AI 분석)</span>
+            </button>
+            <div id="ai-feedback-result" class="hidden bg-white p-5 rounded-2xl border border-indigo-200 shadow-sm animate-fade-in">
+              <h4 class="font-bold text-indigo-900 mb-2 flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-5 h-5 text-yellow-500"></i> AI 맞춤형 피드백
+              </h4>
+              <p id="ai-feedback-text" class="text-gray-700 leading-relaxed text-sm md:text-base"></p>
+            </div>
+          </div>
+        </div>
+        
+        <button id="btn-next-question" onclick="app.nextQuestion()" class="w-full bg-gray-900 hover:bg-black text-white font-bold py-4 px-6 rounded-2xl shadow-xl transition-all hover:-translate-y-1 flex items-center justify-center gap-2 text-lg">
+          <span id="next-btn-text">다음 문제 진행하기</span>
+          <i data-lucide="chevron-right" class="w-6 h-6"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- 3. 결과 화면 -->
+    <div id="result-screen" class="hidden flex flex-col items-center justify-center text-center p-8 animate-fade-in w-full max-w-2xl mx-auto">
+      <div id="result-icon-container" class="p-8 rounded-full mb-6 shadow-lg bg-green-100">
+        <i id="result-icon-pass" data-lucide="trophy" class="w-24 h-24 text-green-500 hidden"></i>
+        <i id="result-icon-fail" data-lucide="award" class="w-24 h-24 text-red-400 hidden"></i>
+      </div>
+      
+      <h2 id="result-title" class="text-3xl md:text-4xl font-extrabold text-gray-800 mb-3">결과 타이틀</h2>
+      <p class="text-gray-500 mb-8 font-medium">이번 라운드의 퀴즈를 모두 완료했습니다.</p>
+
+      <div class="bg-white rounded-3xl shadow-xl p-8 w-full max-w-md mb-8 border border-gray-100">
+        <div class="flex justify-between items-center mb-5 pb-5 border-b border-gray-100">
+          <span class="text-gray-500 font-bold">최종 점수</span>
+          <span class="text-4xl font-black text-indigo-600"><span id="final-score-percent"></span><span class="text-2xl">점</span></span>
+        </div>
+        <div class="flex justify-between items-center mb-5 pb-5 border-b border-gray-100">
+          <span class="text-gray-500 font-bold">맞은 문제</span>
+          <span class="text-2xl font-bold text-gray-800"><span id="final-correct-count"></span> <span class="text-lg text-gray-400">/ 20</span></span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-gray-500 font-bold">합격 여부 (60점)</span>
+          <span id="final-pass-status" class="text-xl font-bold px-4 py-1.5 rounded-full">상태</span>
+        </div>
+      </div>
+
+      <!-- AI 취약점 분석 리포트 영역 -->
+      <button id="btn-generate-report" onclick="app.generateStudyReport()" class="hidden w-full max-w-md bg-white border-2 border-purple-200 hover:bg-purple-50 text-purple-700 font-bold py-4 px-6 rounded-3xl mb-8 transition-colors flex items-center justify-center gap-2 shadow-sm">
+        <i data-lucide="sparkles" class="w-5 h-5 text-purple-500 report-icon"></i>
+        <i data-lucide="loader-2" class="w-5 h-5 spin hidden report-spinner"></i>
+        <span class="report-text">✨ AI 취약점 분석 리포트 생성하기</span>
+      </button>
+      
+      <div id="report-result-section" class="hidden w-full max-w-2xl bg-white rounded-3xl shadow-lg p-6 md:p-8 mb-8 border border-purple-100 text-left animate-slide-up">
+        <h3 class="text-xl font-bold text-purple-900 mb-4 flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-6 h-6 text-purple-500"></i> AI 맞춤 학습 가이드
+        </h3>
+        <div id="report-text" class="text-gray-700 leading-relaxed space-y-2 whitespace-pre-wrap"></div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-4 w-full max-w-md">
+        <button onclick="app.showScreen('start')" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold py-4 px-6 rounded-2xl transition-colors flex items-center justify-center gap-2">
+          <i data-lucide="refresh-cw" class="w-5 h-5"></i> 메인으로
+        </button>
+        <button id="btn-generate-result" onclick="app.generateQuestions()" class="flex-1 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-4 px-6 rounded-2xl shadow-lg transition-transform hover:scale-105 flex items-center justify-center gap-2 disabled:opacity-70 disabled:scale-100">
+          <i data-lucide="sparkles" class="w-5 h-5 generate-icon"></i>
+          <i data-lucide="loader-2" class="w-5 h-5 spin hidden generate-spinner"></i>
+          <span class="generate-text">AI 문제 생성</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ------------------------------------------------------------------------
+    // 1. 기본 제공 문제 은행 (23문제)
+    // ------------------------------------------------------------------------
+    const initialQuestions = [
+      { category: "이러닝 기획", question: "ADDIE 모형의 '분석(Analysis)' 단계에서 수행하는 주요 활동이 아닌 것은?", options: ["요구 분석", "학습자 특성 분석", "환경 분석", "스토리보드 작성"], answer: 3, explanation: "스토리보드 작성은 '설계(Design)' 단계에서 수행하는 활동입니다. 분석 단계에서는 학습자, 환경, 직무, 요구 등을 분석합니다." },
+      { category: "이러닝 기획", question: "이러닝 콘텐츠 개발 시 내용 전문가(SME: Subject Matter Expert)의 주요 역할로 가장 적절한 것은?", options: ["콘텐츠 화면 디자인 및 퍼블리싱", "교육 내용의 정확성 검증 및 원고 집필", "LMS 탑재 및 진도율 시스템 연동", "학습자 질의응답 및 토론 촉진"], answer: 1, explanation: "내용 전문가(SME)는 해당 분야의 전문 지식을 가진 자로, 원고를 집필하고 교육 내용의 정확성과 타당성을 검증하는 역할을 합니다." },
+      { category: "이러닝 운영", question: "학습 동기 유발을 위한 켈러(Keller)의 ARCS 모형 중, 학습 내용이 학습자의 필요나 목적과 부합됨을 인식하게 하는 요소는?", options: ["주의 집중 (Attention)", "관련성 (Relevance)", "자신감 (Confidence)", "만족감 (Satisfaction)"], answer: 1, explanation: "관련성(Relevance)은 학습 내용이 자신의 미래 직업이나 현재의 필요성과 어떻게 연결되는지 알게 하여 동기를 유발하는 요소입니다." },
+      { category: "이러닝 운영", question: "동시적(Synchronous) 상호작용을 지원하는 이러닝 학습 도구로 가장 적절한 것은?", options: ["웹 기반 게시판", "실시간 화상 강의 (Webinar)", "위키(Wiki)를 활용한 공동 문서 작성", "이메일"], answer: 1, explanation: "실시간 화상 강의, 실시간 채팅 등은 교수자와 학습자가 같은 시간에 접속하여 소통하는 '동시적 상호작용' 도구입니다." },
+      { category: "이러닝 시스템", question: "이러닝 콘텐츠를 여러 서버에 분산 배치하여, 사용자가 접속할 때 가장 가까운 서버에서 콘텐츠를 전송받도록 해 트래픽 부하를 줄이는 기술은?", options: ["LMS (Learning Management System)", "CDN (Content Delivery Network)", "LCMS (Learning Content Management System)", "DRM (Digital Rights Management)"], answer: 1, explanation: "CDN(콘텐츠 전송 네트워크)은 대용량 동영상 등의 콘텐츠를 빠르고 안정적으로 전송하기 위해 지리적으로 분산된 서버 네트워크를 활용하는 기술입니다." },
+      { category: "이러닝 시스템", question: "LMS(학습관리시스템)의 핵심 표준 규격으로, 서로 다른 시스템 간에 이러닝 콘텐츠를 재사용하고 상호운용할 수 있도록 패키징 및 통신 방법을 정의한 것은?", options: ["SCORM", "HTML5", "MP4", "SQL"], answer: 0, explanation: "SCORM(Sharable Content Object Reference Model)은 이러닝 콘텐츠의 공유와 재사용을 위한 국제 표준 규격입니다." },
+      { category: "법규 및 저작권", question: "저작권자가 자신의 저작물에 대한 이용 방법 및 조건을 표시하는 '자유이용허락표시' 제도는?", options: ["DRM (Digital Rights Management)", "CCL (Creative Commons License)", "Watermark", "NDA (Non-Disclosure Agreement)"], answer: 1, explanation: "CCL은 저작권자가 일정한 조건(출처 명시, 비영리 등)을 지키면 누구나 자유롭게 저작물을 이용할 수 있도록 허락하는 표시 제도입니다." },
+      { category: "법규 및 저작권", question: "온라인 학습 과정에서 수집된 학습자의 개인정보를 처리할 때 준수해야 할 법령으로 가장 핵심적인 것은?", options: ["콘텐츠산업 진흥법", "개인정보 보호법", "평생교육법", "전자문서 및 전자거래 기본법"], answer: 1, explanation: "학습자의 이름, 연락처, 학습 이력 등의 정보는 개인정보에 해당하므로 '개인정보 보호법'을 엄격히 준수하여 수집, 이용, 파기해야 합니다." },
+      { category: "최신 트렌드", question: "기존의 긴 강의 대신, 1~5분 내외의 짧고 독립적인 단일 주제 콘텐츠를 활용하여 학습자가 언제 어디서나 쉽게 학습할 수 있도록 하는 방식은?", options: ["플립러닝 (Flipped Learning)", "마이크로러닝 (Microlearning)", "액션러닝 (Action Learning)", "오프라인 집합 교육"], answer: 1, explanation: "마이크로러닝은 짧은 단위(Bite-sized)의 콘텐츠를 통해 집중도를 높이고 모바일 환경에서 즉시 학습(Just-in-time learning)을 지원하는 트렌드입니다." },
+      { category: "최신 트렌드", question: "xAPI(Experience API)의 특징으로 가장 거리가 먼 것은?", options: ["LMS 내부의 학습 이력만 추적 가능하다.", "경험 데이터를 '주어-동사-목적어' 형태로 기록한다.", "모바일 앱, 시뮬레이션, 오프라인 활동 등 다양한 학습 경험을 추적할 수 있다.", "기존 SCORM의 한계를 보완하기 위해 등장한 차세대 표준이다."], answer: 0, explanation: "xAPI는 LMS 내부뿐만 아니라 LMS 외부의 웹사이트 방문, 유튜브 시청, 게임, 오프라인 활동 등 학습자의 모든 경험을 추적할 수 있습니다." },
+      { category: "이러닝 기획", question: "교수설계 과정에서 학습목표를 진술할 때 일반적으로 포함되어야 하는 요소(Mager의 목표 진술 방식)가 아닌 것은?", options: ["도착점 행동", "조건", "수락 기준", "교수자의 성향"], answer: 3, explanation: "Mager의 학습목표 진술 방식은 학습자가 성취해야 할 '도착점 행동', 그 행동이 일어나는 '조건', 그리고 성취 여부를 판단할 '수락 기준'을 포함해야 합니다." },
+      { category: "이러닝 운영", question: "이러닝 튜터(e-러닝 지도사)의 주요 역할 중, 학습자가 학습에 대한 방향을 잃지 않도록 진도율을 독려하고 미수강자에게 연락을 취하는 역할은?", options: ["기술적 촉진자", "관리적 촉진자", "사회적 촉진자", "교육적 촉진자"], answer: 1, explanation: "진도 관리, 일정 안내, 수료 기준 확인 등은 이러닝 튜터의 '관리적(행정적) 촉진자' 역할에 해당합니다." },
+      { category: "이러닝 시스템", question: "최근 웹 브라우저에서 별도의 플러그인(ActiveX, Flash 등) 설치 없이 오디오, 비디오 등의 멀티미디어 콘텐츠를 직접 재생할 수 있게 해주는 웹 표준 기술은?", options: ["HTML5", "Silverlight", "Java Applet", "QuickTime"], answer: 0, explanation: "HTML5는 웹 브라우저 자체적으로 오디오(<audio>) 및 비디오(<video>) 태그를 지원하여 플러그인 없이 멀티미디어 재생이 가능합니다." },
+      { category: "최신 트렌드", question: "오프라인 수업 전, 학습자가 온라인을 통해 미리 기초 개념을 학습하고, 본 수업 시간에서는 토론, 문제해결 등 심화 학습을 진행하는 교수학습 모형은?", options: ["블렌디드 러닝", "플립 러닝 (Flipped Learning)", "프로젝트 기반 학습 (PBL)", "적응형 학습"], answer: 1, explanation: "플립 러닝(역진행 수업)은 전통적인 수업 방식을 뒤집어 온라인 선행학습 후 오프라인에서 심화 활동을 하는 방식입니다." },
+      { category: "법규 및 저작권", question: "이러닝 콘텐츠에 타인의 저작물을 인용할 때, 올바른 출처 표기 방법으로 거리가 먼 것은?", options: ["저작자의 실명 또는 이명 표시", "저작물의 제호(제목) 표시", "인용한 도서의 출판사 및 발행연도 표시", "출처를 표기했으므로 원본 이미지를 내 마음대로 변형하여 사용"], answer: 3, explanation: "출처를 표기하더라도 저작권자의 '동일성유지권'이 있으므로 원칙적으로 허락 없이 저작물을 임의로 변형하여 사용할 수 없습니다." },
+      { category: "이러닝 기획", question: "스토리보드(Storyboard) 작성에 대한 설명으로 가장 적절하지 않은 것은?", options: ["개발자와 디자이너가 콘텐츠를 제작하기 위한 설계도 역할을 한다.", "화면의 시각적 요소, 내레이션, 텍스트, 상호작용 요소 등을 상세히 기록한다.", "가급적 전문 용어만을 사용하여 개발자만 알아볼 수 있게 작성해야 한다.", "설계 단계의 산출물로, 내용 전문가(SME)와 교수설계자의 협력을 통해 완성된다."], answer: 2, explanation: "스토리보드는 기획자, 개발자, 디자이너, 내용 전문가 등 프로젝트 참여자 모두가 명확히 이해할 수 있도록 쉽고 구체적으로 작성되어야 합니다." },
+      { category: "최신 트렌드", question: "게임이 아닌 분야에 게임의 메커니즘, 디자인, 사고방식(포인트, 배지, 리더보드 등)을 적용하여 학습자의 흥미와 참여를 유도하는 기법은?", options: ["게이미피케이션 (Gamification)", "시뮬레이션 (Simulation)", "가상현실 (VR)", "메타버스 (Metaverse)"], answer: 0, explanation: "게이미피케이션은 학습에 게임적 요소(보상, 경쟁, 성취감 등)를 접목하여 학습 동기를 극대화하는 전략입니다." },
+      { category: "이러닝 운영", question: "학습 평가 방법 중, 학습이 진행되는 과정 중에 학습자의 이해도를 점검하고 피드백을 제공하여 학습을 개선하기 위한 목적으로 실시하는 평가는?", options: ["진단 평가", "형성 평가", "총괄 평가", "수행 평가"], answer: 1, explanation: "형성 평가는 학습 과정 중에 실시하는 평가(예: 퀴즈, 쪽지시험)로, 교수-학습 방법의 개선과 학습자의 약점 보완을 목적으로 합니다." },
+      { category: "이러닝 기획", question: "딕과 캐리(Dick & Carey)의 체제적 교수설계 모형에서 가장 먼저 수행해야 하는 단계는?", options: ["교수 분석", "학습자 및 환경 분석", "교수목표 설정 (요구 분석)", "평가도구 개발"], answer: 2, explanation: "딕과 캐리 모형의 출발점은 요구 분석을 통해 학습이 끝난 후 학습자가 무엇을 할 수 있어야 하는지를 결정하는 '교수목표 설정' 단계입니다." },
+      { category: "이러닝 시스템", question: "디지털 저작물의 불법 복제와 유포를 방지하고 저작권자의 권리를 보호하기 위해 암호화 등의 보안 기술을 적용하는 시스템은?", options: ["DRM (Digital Rights Management)", "LMS (Learning Management System)", "CMS (Content Management System)", "ERP (Enterprise Resource Planning)"], answer: 0, explanation: "DRM은 디지털 콘텐츠의 불법 사용을 막고 인가된 사용자만 접근할 수 있도록 제어하는 디지털 저작권 관리 기술입니다." },
+      { category: "이러닝 시스템", question: "[심화] xAPI 시스템 아키텍처에서 다양한 학습 경험(활동 스트림)을 수집, 저장하고 외부 시스템과 공유하는 핵심 저장소 역할을 하는 것은?", options: ["LMS (Learning Management System)", "LRS (Learning Record Store)", "LCMS (Learning Content Management System)", "CDN (Content Delivery Network)"], answer: 1, explanation: "xAPI 기반 환경에서는 LRS(학습 기록 저장소)가 필수적이며, LRS는 xAPI 형식의 학습 데이터를 수집하고 저장하는 역할을 합니다." },
+      { category: "법규 및 저작권", question: "[심화] 교육 목적의 저작물 이용 시 '공정이용(Fair Use)'에 해당하기 위해 고려해야 할 4가지 주요 요소에 포함되지 않는 것은?", options: ["이용의 목적 및 성격 (상업적 vs 비영리 교육용)", "저작권자의 국적 및 연령", "이용된 부분이 저작물 전체에서 차지하는 비중과 중요성", "이용이 저작물의 현재 또는 잠재적 시장 가치에 미치는 영향"], answer: 1, explanation: "공정이용 판단 시 저작권자의 국적이나 연령은 고려 대상이 아닙니다. 목적, 저작물의 성격, 이용 비중, 시장에 미치는 영향이 핵심 기준입니다." },
+      { category: "이러닝 기획", question: "[심화] 구성주의 교수설계 이론에 기반하여, 복잡하고 비구조화된 실제적 문제를 해결하는 과정을 통해 학습이 이루어지도록 설계하는 모형은?", options: ["PBL (문제기반학습)", "프로그램 학습법 (Programmed Instruction)", "직접 교수법 (Direct Instruction)", "개념 획득 모형 (Concept Attainment Model)"], answer: 0, explanation: "PBL은 구성주의 철학을 바탕으로, 학습자가 실제적인 문제를 해결하는 과정에서 자기주도적으로 학습하도록 돕는 모형입니다." }
+    ];
+
+    // ------------------------------------------------------------------------
+    // 2. 앱 상태 및 코어 로직
+    // ------------------------------------------------------------------------
+    const apiKey = ""; // Gemini API 키
+    const QUIZ_LENGTH = 20;
+
+    const app = {
+      questionBank: [...initialQuestions],
+      currentQuiz: [],
+      currentQuestionIndex: 0,
+      score: 0,
+      selectedOption: null,
+      isAnswerChecked: false,
+      wrongQuestions: [],
+      audioObj: null,
+      isPlayingAudio: false,
+
+      // 화면 전환
+      showScreen(screenId) {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('quiz-screen').classList.add('hidden');
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById(screenId).classList.remove('hidden');
+        
+        if(screenId === 'start') {
+          document.getElementById('bank-count').innerText = this.questionBank.length;
+        }
+      },
+
+      // 배열 섞기
+      shuffleArray(pool, count) {
+        const shuffled = [...pool];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        return shuffled.slice(0, Math.min(count, pool.length));
+      },
+
+      // 퀴즈 시작
+      startQuiz() {
+        this.currentQuiz = this.shuffleArray(this.questionBank, QUIZ_LENGTH);
+        this.currentQuestionIndex = 0;
+        this.score = 0;
+        this.wrongQuestions = [];
+        if (this.audioObj) {
+          this.audioObj.pause();
+          this.isPlayingAudio = false;
+        }
+        this.showScreen('quiz-screen');
+        this.renderQuestion();
+      },
+
+      // 문제 렌더링
+      renderQuestion() {
+        this.selectedOption = null;
+        this.isAnswerChecked = false;
+        document.getElementById('explanation-section').classList.add('hidden');
+        document.getElementById('ai-feedback-section').classList.add('hidden');
+        document.getElementById('ai-feedback-result').classList.add('hidden');
+
+        const q = this.currentQuiz[this.currentQuestionIndex];
+        
+        // 상단 정보 업데이트
+        document.getElementById('quiz-progress-text').innerText = `문제 ${this.currentQuestionIndex + 1} / ${this.currentQuiz.length}`;
+        document.getElementById('quiz-score-text').innerText = `현재 점수: ${this.score * (100/QUIZ_LENGTH)}점`;
+        document.getElementById('quiz-progress-bar').style.width = `${((this.currentQuestionIndex) / this.currentQuiz.length) * 100}%`;
+        
+        document.getElementById('q-category').innerText = q.category;
+        document.getElementById('q-text').innerText = q.question;
+
+        // 보기 렌더링
+        const optionsContainer = document.getElementById('options-container');
+        optionsContainer.innerHTML = '';
+        
+        q.options.forEach((opt, index) => {
+          const btn = document.createElement('button');
+          btn.className = "w-full text-left p-4 md:p-5 rounded-2xl border-2 transition-all duration-200 flex items-center shadow-sm bg-white border-gray-200 text-gray-700 hover:border-indigo-300 hover:bg-indigo-50 option-btn";
+          btn.onclick = () => this.checkAnswer(index, btn);
+          
+          btn.innerHTML = `
+            <span class="mr-4 font-black w-8 h-8 flex items-center justify-center rounded-full bg-white border-2 border-current opacity-80">${index + 1}</span>
+            <span class="flex-1 text-[15px] md:text-base leading-snug">${opt}</span>
+            <div class="icon-container ml-auto"></div>
+          `;
+          optionsContainer.appendChild(btn);
+        });
+
+        // 마지막 문제면 버튼 텍스트 변경
+        document.getElementById('next-btn-text').innerText = 
+          this.currentQuestionIndex < this.currentQuiz.length - 1 ? '다음 문제 진행하기' : '최종 결과 확인하기';
+
+        lucide.createIcons();
+      },
+
+      // 정답 확인
+      checkAnswer(selectedIndex, clickedBtn) {
+        if (this.isAnswerChecked) return;
+        this.isAnswerChecked = true;
+        this.selectedOption = selectedIndex;
+        const q = this.currentQuiz[this.currentQuestionIndex];
+
+        // 점수 처리
+        if (selectedIndex === q.answer) {
+          this.score++;
+        } else {
+          this.wrongQuestions.push(q);
+        }
+
+        // UI 업데이트 (버튼 스타일 변경)
+        const buttons = document.querySelectorAll('.option-btn');
+        buttons.forEach((btn, index) => {
+          btn.disabled = true;
+          const iconContainer = btn.querySelector('.icon-container');
+          
+          if (index === q.answer) {
+            btn.className = "w-full text-left p-4 md:p-5 rounded-2xl border-2 transition-all duration-200 flex items-center shadow-sm bg-green-50 border-green-500 text-green-800 font-bold ring-2 ring-green-200 option-btn";
+            iconContainer.innerHTML = '<i data-lucide="check-circle" class="w-6 h-6 text-green-600"></i>';
+          } else if (index === selectedIndex) {
+            btn.className = "w-full text-left p-4 md:p-5 rounded-2xl border-2 transition-all duration-200 flex items-center shadow-sm bg-red-50 border-red-400 text-red-800 ring-2 ring-red-100 option-btn";
+            iconContainer.innerHTML = '<i data-lucide="x-circle" class="w-6 h-6 text-red-500"></i>';
+          } else {
+            btn.className = "w-full text-left p-4 md:p-5 rounded-2xl border-2 transition-all duration-200 flex items-center shadow-sm bg-gray-50 border-gray-100 text-gray-400 opacity-50 option-btn";
+          }
+        });
+        
+        // 해설 표시
+        document.getElementById('q-explanation').innerText = q.explanation;
+        document.getElementById('explanation-section').classList.remove('hidden');
+        
+        // 오답인 경우 AI 피드백 버튼 표시
+        if (selectedIndex !== q.answer) {
+          document.getElementById('ai-feedback-section').classList.remove('hidden');
+          document.getElementById('btn-get-feedback').classList.remove('hidden');
+          document.getElementById('ai-feedback-result').classList.add('hidden');
+        }
+
+        lucide.createIcons();
+      },
+
+      // 다음 문제
+      nextQuestion() {
+        if (this.audioObj) {
+          this.audioObj.pause();
+          this.isPlayingAudio = false;
+          this.updateAudioBtnUI();
+        }
+
+        if (this.currentQuestionIndex < this.currentQuiz.length - 1) {
+          this.currentQuestionIndex++;
+          this.renderQuestion();
+        } else {
+          this.showResult();
+        }
+      },
+
+      // 결과 화면
+      showResult() {
+        this.showScreen('result-screen');
+        const percentage = Math.round((this.score / this.currentQuiz.length) * 100);
+        const isPass = percentage >= 60;
+
+        document.getElementById('final-score-percent').innerText = percentage;
+        document.getElementById('final-correct-count').innerText = this.score;
+        
+        const statusEl = document.getElementById('final-pass-status');
+        const iconContainer = document.getElementById('result-icon-container');
+        
+        if (isPass) {
+          document.getElementById('result-title').innerText = '합격입니다! 훌륭해요 🎉';
+          statusEl.innerText = '합격';
+          statusEl.className = 'text-xl font-bold px-4 py-1.5 rounded-full bg-green-50 text-green-600';
+          iconContainer.className = 'p-8 rounded-full mb-6 shadow-lg bg-green-100';
+          document.getElementById('result-icon-pass').classList.remove('hidden');
+          document.getElementById('result-icon-fail').classList.add('hidden');
+          document.getElementById('btn-generate-report').classList.add('hidden');
+        } else {
+          document.getElementById('result-title').innerText = '불합격! 조금 더 힘내세요 💪';
+          statusEl.innerText = '불합격';
+          statusEl.className = 'text-xl font-bold px-4 py-1.5 rounded-full bg-red-50 text-red-500';
+          iconContainer.className = 'p-8 rounded-full mb-6 shadow-lg bg-red-100';
+          document.getElementById('result-icon-pass').classList.add('hidden');
+          document.getElementById('result-icon-fail').classList.remove('hidden');
+          
+          // 틀린 문제가 있으면 리포트 버튼 표시
+          if(this.wrongQuestions.length > 0) {
+            document.getElementById('btn-generate-report').classList.remove('hidden');
+          }
+        }
+        
+        document.getElementById('report-result-section').classList.add('hidden');
+        document.getElementById('report-text').innerText = '';
+      },
+
+      // ------------------------------------------------------------------------
+      // 3. API 연동 유틸리티
+      // ------------------------------------------------------------------------
+      async fetchWithRetry(url, options, retries = 5) {
+        for (let i = 0; i < retries; i++) {
+          try {
+            const response = await fetch(url, options);
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            return await response.json();
+          } catch (error) {
+            if (i === retries - 1) throw error;
+            const delay = Math.pow(2, i) * 1000;
+            await new Promise(res => setTimeout(res, delay));
+          }
+        }
+      },
+
+      pcmToWav(pcmData, sampleRate = 24000) {
+        const numChannels = 1;
+        const bitsPerSample = 16;
+        const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+        const blockAlign = (numChannels * bitsPerSample) / 8;
+        const buffer = new ArrayBuffer(44 + pcmData.length * 2);
+        const view = new DataView(buffer);
+        
+        const writeString = (view, offset, string) => {
+          for (let i = 0; i < string.length; i++) view.setUint8(offset + i, string.charCodeAt(i));
+        };
+
+        writeString(view, 0, 'RIFF');
+        view.setUint32(4, 36 + pcmData.length * 2, true);
+        writeString(view, 8, 'WAVE');
+        writeString(view, 12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, numChannels, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, byteRate, true);
+        view.setUint16(32, blockAlign, true);
+        view.setUint16(34, bitsPerSample, true);
+        writeString(view, 36, 'data');
+        view.setUint32(40, pcmData.length * 2, true);
+        
+        let offset = 44;
+        for (let i = 0; i < pcmData.length; i++) {
+          view.setInt16(offset, pcmData[i], true);
+          offset += 2;
+        }
+        return new Blob([buffer], { type: 'audio/wav' });
+      },
+
+      // ------------------------------------------------------------------------
+      // 4. AI 기능 로직
+      // ------------------------------------------------------------------------
+      
+      // 문제 무한 생성
+      async generateQuestions() {
+        if (!apiKey) return alert("API Key가 필요합니다.");
+        
+        this.toggleButtonState('btn-generate-start', true, '.generate-icon', '.generate-spinner', '.generate-text', '문제 생성 중...');
+        this.toggleButtonState('btn-generate-result', true, '.generate-icon', '.generate-spinner', '.generate-text', '문제 생성 중...');
+        
+        const promptText = `
+          당신은 2026년 기준 '이러닝 운영 관리사' 국가공인 자격증 시험 출제 위원입니다.
+          자격증의 주요 과목인 '이러닝 기획', '이러닝 운영', '이러닝 시스템', '법규 및 저작권', '최신 트렌드' 분야에서
+          기존에 출제되지 않은 최고 난이도의 심화 객관식 4지 선다형 문제 5개를 생성해주세요.
+          단순 암기가 아닌 복잡한 실무 시나리오, 응용력, 그리고 이론의 깊은 이해를 요구하는 까다로운 문제로 구성해야 합니다.
+        `;
+
+        const schema = {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              category: { type: "STRING" },
+              question: { type: "STRING" },
+              options: { type: "ARRAY", items: { type: "STRING" } },
+              answer: { type: "INTEGER" },
+              explanation: { type: "STRING" }
+            },
+            required: ["category", "question", "options", "answer", "explanation"]
+          }
+        };
+
+        const payload = {
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig: { responseMimeType: "application/json", responseSchema: schema }
+        };
+
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+          const result = await this.fetchWithRetry(url, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+          });
+
+          const responseText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (responseText) {
+            const newQuestions = JSON.parse(responseText);
+            this.questionBank = [...this.questionBank, ...newQuestions];
+            document.getElementById('bank-count').innerText = this.questionBank.length;
+            alert(`AI가 5개의 새로운 문제를 성공적으로 추가했습니다! (총 ${this.questionBank.length}제)`);
+          }
+        } catch (error) {
+          alert("AI 문제 생성 중 오류가 발생했습니다.");
+        } finally {
+          this.toggleButtonState('btn-generate-start', false, '.generate-icon', '.generate-spinner', '.generate-text', 'AI로 새 문제 추가');
+          this.toggleButtonState('btn-generate-result', false, '.generate-icon', '.generate-spinner', '.generate-text', 'AI 문제 생성');
+        }
+      },
+
+      // 오답 심층 분석
+      async getCustomAiFeedback() {
+        if (!apiKey) return alert("API Key가 필요합니다.");
+        
+        this.toggleButtonState('btn-get-feedback', true, '.feedback-icon', '.feedback-spinner', '.feedback-text', 'AI 분석 중...');
+        
+        const q = this.currentQuiz[this.currentQuestionIndex];
+        const promptText = `내가 '${q.question}' 문제에서 '${q.options[this.selectedOption]}'를 골라서 틀렸어. 정답은 '${q.options[q.answer]}'야. 왜 내가 고른 답이 오답인지 이러닝 운영 관리사 관점에서 3문장 이내로 친절하게 설명해줘.`;
+        
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+          const result = await this.fetchWithRetry(url, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
+          });
+          const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+          
+          if (text) {
+            document.getElementById('btn-get-feedback').classList.add('hidden');
+            document.getElementById('ai-feedback-result').classList.remove('hidden');
+            document.getElementById('ai-feedback-text').innerText = text;
+          }
+        } catch (error) {
+          alert("분석을 불러오지 못했습니다.");
+        } finally {
+          this.toggleButtonState('btn-get-feedback', false, '.feedback-icon', '.feedback-spinner', '.feedback-text', '✨ 내가 고른 오답, 왜 틀렸을까? (AI 분석)');
+        }
+      },
+
+      // AI 음성 해설(TTS)
+      async playAudioExplanation() {
+        if (!apiKey) return alert("API Key가 필요합니다.");
+        
+        if (this.isPlayingAudio) {
+          this.audioObj?.pause();
+          this.isPlayingAudio = false;
+          this.updateAudioBtnUI();
+          return;
+        }
+        
+        this.isPlayingAudio = true;
+        this.updateAudioBtnUI();
+        
+        try {
+          const textToSpeak = `해설입니다. ${this.currentQuiz[this.currentQuestionIndex].explanation}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+          const payload = {
+            contents: [{ parts: [{ text: textToSpeak }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } }
+            }
+          };
+          
+          const result = await this.fetchWithRetry(url, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+          });
+          
+          const base64Audio = result.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (base64Audio) {
+            const binaryString = atob(base64Audio);
+            const pcmData = new Int16Array(binaryString.length / 2);
+            for (let i = 0; i < pcmData.length; i++) {
+              pcmData[i] = binaryString.charCodeAt(i * 2) | (binaryString.charCodeAt(i * 2 + 1) << 8);
+            }
+            const wavBlob = this.pcmToWav(pcmData, 24000);
+            const audioUrl = URL.createObjectURL(wavBlob);
+            
+            if (!this.audioObj) this.audioObj = new Audio();
+            this.audioObj.src = audioUrl;
+            this.audioObj.onended = () => {
+              this.isPlayingAudio = false;
+              this.updateAudioBtnUI();
+            };
+            this.audioObj.play();
+          }
+        } catch (error) {
+          alert("음성 생성 중 오류가 발생했습니다.");
+          this.isPlayingAudio = false;
+          this.updateAudioBtnUI();
+        }
+      },
+
+      updateAudioBtnUI() {
+        const icon = document.querySelector('.audio-icon');
+        const spinner = document.querySelector('.audio-spinner');
+        const text = document.getElementById('audio-text');
+        
+        if (this.isPlayingAudio) {
+          icon.classList.add('hidden');
+          spinner.classList.remove('hidden');
+          text.innerText = "재생 중/로딩 중...";
+        } else {
+          icon.classList.remove('hidden');
+          spinner.classList.add('hidden');
+          text.innerText = "AI 음성 듣기";
+        }
+      },
+
+      // 취약점 분석 리포트
+      async generateStudyReport() {
+        if (!apiKey) return alert("API Key가 필요합니다.");
+        
+        this.toggleButtonState('btn-generate-report', true, '.report-icon', '.report-spinner', '.report-text', 'AI 리포트 생성 중...');
+        
+        const wrongList = this.wrongQuestions.map(q => `- ${q.category}: ${q.question} (정답: ${q.options[q.answer]})`).join('\n');
+        const promptText = `다음은 내가 모의고사에서 틀린 문제들이야:\n${wrongList}\n\n이러닝 운영 관리사 자격증 합격을 위해 내가 어떤 키워드와 개념을 위주로 복습해야 하는지 요약해서 '학습 가이드'를 작성해줘. 글머리 기호를 사용해서 깔끔하게 정리해줘.`;
+        
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+          const result = await this.fetchWithRetry(url, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
+          });
+          const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+          
+          if (text) {
+            document.getElementById('btn-generate-report').classList.add('hidden');
+            document.getElementById('report-result-section').classList.remove('hidden');
+            document.getElementById('report-text').innerText = text;
+          }
+        } catch (error) {
+          alert("리포트를 생성하지 못했습니다.");
+        } finally {
+          this.toggleButtonState('btn-generate-report', false, '.report-icon', '.report-spinner', '.report-text', '✨ AI 취약점 분석 리포트 생성하기');
+        }
+      },
+
+      // 버튼 UI 상태 토글 헬퍼
+      toggleButtonState(btnId, isLoading, iconSelector, spinnerSelector, textSelector, loadingText) {
+        const btn = document.getElementById(btnId);
+        if(!btn) return;
+        
+        btn.disabled = isLoading;
+        if(isLoading) {
+          btn.querySelector(iconSelector)?.classList.add('hidden');
+          btn.querySelector(spinnerSelector)?.classList.remove('hidden');
+          if(btn.querySelector(textSelector)) btn.querySelector(textSelector).innerText = loadingText;
+        } else {
+          btn.querySelector(iconSelector)?.classList.remove('hidden');
+          btn.querySelector(spinnerSelector)?.classList.add('hidden');
+          if(btn.querySelector(textSelector)) btn.querySelector(textSelector).innerText = loadingText; // false일 때의 텍스트 복구
+        }
+      }
+    };
+
+    // 초기화
+    lucide.createIcons();
+    
+    // API Key가 필요한 기능들(문제생성, 음성등)은 로컬 HTML 파일 내에
+    // const apiKey = "본인의_API_키"; 부분을 수정하여 사용하시면 됩니다.
+    // 현재는 우측 화면(Immersive) 환경에서 자동으로 주입되도록 비워져 있습니다.
+  </script>
+</body>
+</html>
